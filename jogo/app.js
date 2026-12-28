@@ -1,5 +1,6 @@
 {
-const ENDERECO='https://claude.ai/artifact/E4fxLQgENBkoCnGdcnbzAX', CHAVE='fazenda-mitica-v1';
+// o link para amigos aponta para o próprio site; na página do Claude, para o endereço dela
+const ENDERECO=window.claude||/claude/.test(location.hostname)||!/^https?:$/.test(location.protocol)?'https://claude.ai/artifact/E4fxLQgENBkoCnGdcnbzAX':location.origin+location.pathname, CHAVE='fazenda-mitica-v1';
 const $=i=>document.getElementById(i), txt=(i,t)=>{if($(i).textContent!==t)$(i).textContent=t};
 const calmo=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let S=null, visita=null, tela='cuidar', modo='', girando=false, jogo=null, nuvem={pronta:false}, efeitos=[], recado='', recadoAte=0, F=null;
