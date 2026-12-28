@@ -77,3 +77,12 @@ No campo do nome, `/levelN` leva à estrela N da fase atual e mantém o nome (`u
 - A mata é desenhada em blocos de 44 m, para só pagar pelo que aparece. `Vida3D.mata` some em pontinhos quando fica entre a câmera e o alvo.
 - Saves de antes têm `mapa` vazio: `mudarMapa` leva cada enfeite junto com o habitat vizinho, uma vez só.
 - `node testes/mapa.js <pasta>` confere distância, caminho até todas as casas e a mudança dos enfeites.
+
+## Contas
+
+- Só no site. Aberto do disco ou na página do Claude, `NO_SITE` é falso e o botão de conta não aparece.
+- `servidor/index.js` atende `/api/*`; as tabelas estão em `migrations/`. Sem domínio não há envio de email: quem esquece a senha usa o código de recuperação, que vale uma vez.
+- O plano gratuito dá 10 ms de processamento por pedido. Por isso o PBKDF2 (600 mil voltas) roda no aparelho e o servidor guarda só o resumo do resultado, com sal. A senha nunca é enviada.
+- O progresso tem `versao`: um aparelho só grava por cima da versão que conhece. Se perdeu a vez, busca e fica com o mais avançado (`maisAvancado`).
+- No aparelho, o jogo sem conta (`fazenda-mitica-v1`) e a cópia da conta (`...-conta`) ficam separados. Entrar não mistura os dois; criar conta leva o jogo sem conta.
+- `#progresso-...` leva o jogo inteiro da página do Claude para o site, com confirmação antes de trocar.

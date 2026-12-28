@@ -1,0 +1,10 @@
+{
+  // Versão com contas. Vira o wrangler.jsonc quando o banco existir no Cloudflare (falta o database_id).
+  "name": "tamagotchi-criaturas",
+  "main": "servidor/index.js",
+  "compatibility_date": "2026-12-17",
+  "previews": {},
+  "observability": { "enabled": true },
+  "assets": { "directory": "./jogo" },
+  "d1_databases": [{ "binding": "DB", "database_name": "floresta-mitica", "migrations_dir": "migrations" }]
+}
