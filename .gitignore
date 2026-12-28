@@ -1,0 +1,6 @@
+node_modules/
+pasta-teste/
+.DS_Store
+.env*
+.dev.vars
+.wrangler/
