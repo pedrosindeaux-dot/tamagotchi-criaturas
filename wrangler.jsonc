@@ -2,5 +2,6 @@
   // Publica a pasta jogo/ no Cloudflare. O nome tem de ser igual ao do projeto no painel.
   "name": "tamagotchi-criaturas",
   "compatibility_date": "2026-12-17",
+  "previews": {},
   "assets": { "directory": "./jogo" }
 }

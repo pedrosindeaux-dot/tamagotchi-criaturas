@@ -1,26 +1,53 @@
 {
 // o link para amigos aponta para o próprio site; na página do Claude, para o endereço dela
-const ENDERECO=window.claude||/claude/.test(location.hostname)||!/^https?:$/.test(location.protocol)?'https://claude.ai/artifact/E4fxLQgENBkoCnGdcnbzAX':location.origin+location.pathname, CHAVE='fazenda-mitica-v1';
+const SITE='https://tamagotchi-criaturas.pedrosindeaux.workers.dev/', ENDERECO=NO_SITE?location.origin+location.pathname:'https://claude.ai/artifact/E4fxLQgENBkoCnGdcnbzAX', CHAVE='fazenda-mitica-v1';
 const $=i=>document.getElementById(i), txt=(i,t)=>{if($(i).textContent!==t)$(i).textContent=t};
 const calmo=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let S=null, visita=null, tela='cuidar', modo='', girando=false, jogo=null, nuvem={pronta:false}, efeitos=[], recado='', recadoAte=0, F=null;
 
 /* ---------- salvamento ---------- */
-const lerLocal=()=>{try{const s=JSON.parse(localStorage.getItem(CHAVE));return s?.v===1?atualizar(s):null}catch{return null}};
-let gravando=false,sujo=false,relogio=0;
-function salvar(ja){try{localStorage.setItem(CHAVE,JSON.stringify(S))}catch{}
-  if(!nuvem.pronta)return;sujo=true;clearTimeout(relogio);relogio=setTimeout(enviar,ja?0:3000)}
-async function enviar(){if(gravando||!sujo||!nuvem.pronta)return;gravando=true;sujo=false;
-  try{await nuvem.doc.set({jogo:JSON.stringify(S)});nuvem.ok=true}catch{nuvem.ok=false}
-  gravando=false;ondeSalva();if(sujo)relogio=setTimeout(enviar,3000)}
+// sem conta o jogo fica em CHAVE; com conta, a cópia deste aparelho fica em DELA, para um não misturar com o outro
+const DELA=CHAVE+'-conta', ler=(k,f)=>{try{return f(JSON.parse(localStorage.getItem(k)))}catch{return null}}, por1=s=>s?.v===1?atualizar(s):null;
+const lerLocal=()=>ler(CHAVE,por1), lerDela=()=>ler(DELA,c=>{const s=por1(c.jogo);return s&&{id:c.id,S:s}});
+let gravando=null,sujo=false,relogio=0,dela=null;       // dela: id da conta que está jogando aqui
+const guardarAqui=()=>{try{dela?localStorage.setItem(DELA,JSON.stringify({id:dela,jogo:S})):localStorage.setItem(CHAVE,JSON.stringify(S))}catch{}};
+const esquecer=k=>{try{localStorage.removeItem(k)}catch{}};
+function salvar(ja){guardarAqui();if(!nuvem.pronta){if(dela)sujo=true;return}sujo=true;marcar(ja?0:3000)}
+// quem já está marcado para antes não é adiado por um salvamento comum
+let vez=0;function marcar(ms){const t=Date.now()+ms;if(relogio&&vez<=t&&vez>Date.now()-1000)return;clearTimeout(relogio);vez=t;relogio=setTimeout(()=>{relogio=0;enviar()},ms)}
+const desmarcar=()=>{clearTimeout(relogio);relogio=0};
+const enviar=()=>gravando??=mandar().finally(()=>gravando=null);
+async function mandar(){if(!sujo||!nuvem.pronta)return;sujo=false;let espera=3000;
+  try{await nuvem.doc.set({jogo:JSON.stringify(S)});nuvem.ok=true}
+  catch(e){nuvem.ok=false;if(NO_SITE){sujo=true;espera=15000;if(e?.status===409||e?.status===401)try{const a=S;await buscar();espera=0;if(S!==a)mostrar()}catch{}}}
+  ondeSalva();if(sujo&&nuvem.pronta)marcar(espera)}
 async function buscar(){           // só grava na conta depois de uma leitura que deu certo
   const r=await nuvem.doc.get();if(r.metadata?.fromCache&&!r.exists)throw 0;
+  if(NO_SITE&&(girando||jogo))throw 0;                 // no meio da roleta ou do minijogo não dá para trocar: tenta depois
   let l=null;if(r.exists)try{l=atualizar(JSON.parse(r.data().jogo))}catch{}
-  if(l?.v===1&&!girando&&!jogo){const m=maisAvancado(S,l);if(m===l&&S!==l){const muda=!S||S.atos!==l.atos||S.sorteios!==l.sorteios||S.fazenda.length!==l.fazenda.length;if(muda){S=l;F=null;try{localStorage.setItem(CHAVE,JSON.stringify(S))}catch{}}}}
-  nuvem.pronta=true;nuvem.ok=true}
-async function ligarNuvem(){try{const c=window.claude;if(!c?.use)return;const[db,u]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!u)return;const id=await u.id();if(!id)return;
+  if(l?.v===1&&!girando&&!jogo){const m=maisAvancado(S,l);if(m===l&&S!==l){const muda=!S||S.atos!==l.atos||S.sorteios!==l.sorteios||S.fazenda.length!==l.fazenda.length;if(muda){S=l;F=null;guardarAqui()}}}
+  r.aceitar?.();nuvem.pronta=true;nuvem.ok=true}
+async function ligarNuvem(){if(NO_SITE)return ligarConta();try{const c=window.claude;if(!c?.use)return;const[db,u]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!u)return;const id=await u.id();if(!id)return;
   nuvem.doc=db.doc('data/users/'+id+'/save');await buscar();if(S){salvar(true);mostrar()}}catch{}ondeSalva()}
-const ondeSalva=()=>txt('onde',nuvem.pronta&&nuvem.ok?'Progresso salvo na sua conta.':'Progresso salvo só neste aparelho.');
+function ondeSalva(){txt('onde',nuvem.pronta&&nuvem.ok?'Progresso salvo na sua conta.':dela?'Sem conexão. Salvo neste aparelho e vai para a conta depois.':'Progresso salvo só neste aparelho.');$('b-criar').hidden=!NO_SITE||!Conta.existe||!!dela||!!visita||!S?.fazenda.length}
+
+/* ---------- conta no site ---------- */
+const docConta={async get(){const r=await Conta.buscar();if(!r){caiu();throw 0}if(r.conta.id!==dela){if(!girando&&!jogo)entrou(r);throw 0}      // outra aba trocou de conta
+  return{exists:!!r.jogo,data:()=>r,aceitar:()=>Conta.aceitar(r.versao)}},set:({jogo})=>Conta.gravar(jogo)};
+function trocarJogo(s){S=s??novoJogo(Date.now());F=null;visita=null;jogo=null;for(const d of document.querySelectorAll('dialog[open]'))if(d.id!=='d-conta')d.close();passarTempo(S,Date.now());guardarAqui();tela='cuidar';modo='';abrirBandeja(false);mostrar();ondeSalva()}
+function entrou(r){const c=lerDela(),l=ler2(r.jogo);nuvem.doc=docConta;nuvem.pronta=nuvem.ok=true;dela=r.conta.id;const s=c?.id===dela?maisAvancado(l,c.S):l;Conta.aceitar(r.versao);trocarJogo(s);if(s!==l)salvar(true)}
+const ler2=t=>{try{return por1(JSON.parse(t))}catch{return null}};
+function desligar(){desmarcar();sujo=false;nuvem.pronta=nuvem.ok=false;nuvem.doc=null;dela=null;Conta.sair()}
+// a entrada venceu: a cópia deste aparelho fica guardada até a pessoa entrar de novo
+function caiu(){if(!dela)return;nuvem.pronta=false;if(girando||jogo)return setTimeout(caiu,1000);guardarAqui();desligar();trocarJogo(lerLocal());Conta.abrir('entrar');txt('ct-aviso','Sua entrada venceu. Entre de novo para continuar de onde parou.')}
+Conta.ligar({ocupado:()=>girando||!!jogo,atual:()=>JSON.stringify(S),entrou:r=>{if(!dela)guardarAqui();entrou(r)},caiu,
+  criou(r){nuvem.doc=docConta;nuvem.pronta=nuvem.ok=true;dela=r.conta.id;guardarAqui();esquecer(CHAVE);salvar(true);mostrar()},
+  saiu(){desligar();esquecer(DELA);trocarJogo(lerLocal())},
+  async descarregar(){if(!nuvem.pronta)return false;sujo=true;desmarcar();await gravando;if(sujo)await enviar();if(sujo&&nuvem.pronta)await enviar();desmarcar();return nuvem.pronta&&nuvem.ok&&!sujo}});
+async function ligarConta(){if(nuvem.pronta)return;const depois=ms=>{setTimeout(ligarConta,ms)};
+  if(dela){try{await buscar();salvar(true);mostrar()}catch{if(dela&&!nuvem.pronta)depois(15000)}return ondeSalva()}
+  let r;try{r=await Conta.buscar()}catch(e){return e.erro==='semapi'||e.status===404?0:depois(15000)}
+  if(dela||nuvem.pronta)return;if(r&&(girando||jogo))return depois(1000);if(r){guardarAqui();entrou(r)}ondeSalva()}
 
 /* ---------- textos ---------- */
 const nomePet=()=>S.pet.nome||quem(S.pet).nome;
@@ -149,7 +176,7 @@ $('girar').onclick=()=>{if(girando||S.pet)return;girando=true;$('girar').disable
   const passo=t=>{const k=Math.min(1,(t-t0)/T);giro=ini+(fim-ini)*(1-(1-k)**3.4);pintarDisco();k<1?requestAnimationFrame(passo):setTimeout(()=>{girando=false;$('girar').disabled=false;revelar()},500)};requestAnimationFrame(passo)};
 function por(id,cv,esc){const c=$(id);c.width=84;c.height=82;c.getContext('2d').drawImage(cv,0,0)}
 function revelar(){const e=quem(S.pet);mostrar();por('r-arte',criatura(e.id,0,'ok',0,S.pet.enc),1);txt('r-nome','Saiu: '+e.nome+'!');txt('r-conto',e.conto);$('r-campo').value=S.pet.nome;$('r-campo').placeholder=e.nome;$('d-nome').showModal()}
-$('f-nome').onsubmit=ev=>{ev.preventDefault();if(/^\s*\/festa\s*$/i.test($('r-campo').value)){$('d-nome').close();return festaDeTeste()}{const c=codigoDaFloresta($('r-campo').value);if(c)return}const r=usarCodigo(S,$('r-campo').value);if(r!==null){$('d-nome').close();if(r==='estrela'||r==='evoluiu')return festejar(r);if(r==='encantada'){efeito('brilho',75,55,30);S.atos++;salvar(true);mostrar();return dizer(S.pet.enc?'Encantada! Agora é '+quem(S.pet).nome+'.':'O encanto passou.',5)}return dizer(r==='adulta'?nomePet()+' já é adulta. Leve para a floresta.':'Esse código não existe. Use /level1 a /level4, /encantada, /festa, /floresta ou /jogo1 a /jogo5.',6)}
+$('f-nome').onsubmit=ev=>{ev.preventDefault();const teste=!Conta.existe||!!Conta.conta?.testes;if(teste&&/^\s*\/festa\s*$/i.test($('r-campo').value)){$('d-nome').close();return festaDeTeste()}if(teste&&codigoDaFloresta($('r-campo').value))return;const r=teste?usarCodigo(S,$('r-campo').value):null;if(r!==null){$('d-nome').close();if(r==='estrela'||r==='evoluiu')return festejar(r);if(r==='encantada'){efeito('brilho',75,55,30);S.atos++;salvar(true);mostrar();return dizer(S.pet.enc?'Encantada! Agora é '+quem(S.pet).nome+'.':'O encanto passou.',5)}return dizer(r==='adulta'?nomePet()+' já é adulta. Leve para a floresta.':'Esse código não existe. Use /level1 a /level4, /encantada, /festa, /floresta ou /jogo1 a /jogo5.',6)}
   const n=limpaNome($('r-campo').value);if(S.pet&&n!==S.pet.nome){S.pet.nome=n;S.atos++;salvar(true)}$('d-nome').close();mostrar()};
 $('r-campo').oninput=()=>{const c=$('r-campo');if(!c.value.includes('/'))c.value=[...c.value].slice(0,14).join('')};      // com / pode ser um código, que é mais longo
 $('nome').onclick=()=>revelarNome();function revelarNome(){const e=quem(S.pet);por('r-arte',criatura(e.id,S.pet.fase,'ok',0,S.pet.enc));txt('r-nome',e.nome);txt('r-conto',e.conto);$('r-campo').value=S.pet.nome;$('r-campo').placeholder=e.nome;$('d-nome').showModal()}
@@ -260,7 +287,13 @@ $('visitar').onclick=()=>{$('v-codigo').value='';txt('v-erro','');$('d-visitar')
 $('f-visita').onsubmit=e=>{e.preventDefault();const v=decodificar($('v-codigo').value);if(!v)return txt('v-erro','Esse link não abre nenhuma floresta. Confira se foi copiado inteiro.');$('d-visitar').close();visitarFazenda(v)};
 function visitarFazenda(v){if(girando||jogo)return;visita=v;F=null;ir('fazenda');rolo.scrollLeft=0}
 $('voltar').onclick=()=>{visita=null;F=null;if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch{location.hash=''}ir(S.fazenda.length?'fazenda':'cuidar')};
-function lerHash(){if(!/^#(fazenda|floresta)-/.test(location.hash))return;const v=decodificar(location.hash);if(v)visitarFazenda(v);else{ir('fazenda');txt('aviso','O link dessa floresta veio incompleto. Peça para copiarem de novo.')}}
+async function lerProgresso(){const t=location.hash;try{history.replaceState(null,'',location.pathname+location.search)}catch{}const s=await Progresso.abrir(t);if(!s){ir('fazenda');return txt('aviso','Esse link de progresso veio incompleto. Copie de novo, inteiro.')}
+  const n=atualizar(s),conta=x=>(x.fazenda.length===1?'1 criatura na floresta':x.fazenda.length+' criaturas na floresta')+(x.pet?' e '+(x.pet.nome||quem(x.pet).nome)+' crescendo':'');
+  txt('z-novo','No link: '+conta(n)+'.');txt('z-velho',S.fazenda.length||S.pet?'O jogo que está aqui agora será trocado: '+conta(S)+'.':'');
+  $('z-sim').onclick=()=>{if(girando||jogo)return;n.atos=Math.max(n.atos,S.atos)+1;$('d-trazer').close();trocarJogo(n);salvar(true);ir(n.fazenda.length?'fazenda':'cuidar');if(!dela&&Conta.existe)Conta.abrir('criar')};$('d-trazer').showModal()}
+$('levar-site').hidden=!window.claude;$('levar-site').onclick=async()=>{txt('l-ok','');$('l-link').value=SITE+'#'+await Progresso.guardar(S);$('d-levar').showModal()};
+$('l-copiar').onclick=async()=>{try{await navigator.clipboard.writeText($('l-link').value);txt('l-ok','Link copiado. Agora cole no endereço do navegador.')}catch{$('l-link').focus();$('l-link').select();txt('l-ok','Não deu para copiar sozinho. O link está selecionado: copie por aqui.')}};
+function lerHash(){if(/^#progresso-/.test(location.hash))return lerProgresso();if(!/^#(fazenda|floresta)-/.test(location.hash))return;const v=decodificar(location.hash);if(v)visitarFazenda(v);else{ir('fazenda');txt('aviso','O link dessa floresta veio incompleto. Peça para copiarem de novo.')}}
 addEventListener('hashchange',lerHash);
 
 /* ---------- telas ---------- */
@@ -286,8 +319,9 @@ function quadro(ms){requestAnimationFrame(quadro);if(!S||document.hidden||ms-ult
   if(tela==='fazenda'){if(tres==='pronto')cena3D(dt);else if(tres==='falhou')pintarCampo(t)}else if(S.pet&&!girando)pintarQuarto(t)}
 addEventListener('visibilitychange',async()=>{if(!S)return;if(document.hidden){salvar(true)}else if(nuvem.doc){try{await buscar();passarTempo(S,Date.now());mostrar()}catch{}}});
 
-async function comecar(d){S=maisAvancado(lerLocal(),d?.S?.v===1?atualizar(d.S):null);const n=ligarNuvem();
+async function comecar(d){const c=NO_SITE&&lerDela();if(c){dela=c.id;nuvem.doc=docConta}S=c?c.S:maisAvancado(lerLocal(),d?.S?.v===1?atualizar(d.S):null);const n=ligarNuvem();
   if(!S){await Promise.race([n,new Promise(r=>setTimeout(r,window.claude?.use?7000:0))]);S??=novoJogo(Date.now())}
+  if(NO_SITE&&(c||location.hash))await Promise.race([n,new Promise(r=>setTimeout(r,4000))]);
   $('carregando').hidden=true;passarTempo(S,Date.now());mostrar();lerHash();requestAnimationFrame(quadro)}
 const quente=window.claude?.hot;quente?.snapshot?.(()=>({S}));
 quente?.ready?quente.ready(comecar):comecar(quente?.data??{});
