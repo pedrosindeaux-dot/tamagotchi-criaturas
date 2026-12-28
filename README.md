@@ -44,7 +44,7 @@ node testes/vida.js "$PWD/pasta-teste" pedidos   # cenas, jardim, jogos, plano
 
 ## Publicar
 
-`wrangler.jsonc` publica a pasta `jogo/` no Cloudflare Workers, com o nome `floresta-mitica`. Com o repositório ligado no painel do Cloudflare, cada mudança na `main` vai para o ar.
+`wrangler.jsonc` publica a pasta `jogo/` no Cloudflare Workers, com o nome `tamagotchi-criaturas`. Com o repositório ligado no painel do Cloudflare, cada mudança na `main` vai para o ar.
 
 ## Códigos para testar
 
